@@ -1,0 +1,70 @@
+{
+  "source": "Phil-IRI Manual 2018, DepEd Order No. 14 s. 2018",
+  "gst": {
+    "pass_threshold": 14,
+    "pass_rationale": "Aligned with DepEd K-12 passing standard of 75%",
+    "starting_point": {
+      "score_0_to_7": 3,
+      "score_8_to_13": 2,
+      "score_14_and_above": "discontinue"
+    }
+  },
+  "reading_levels": {
+    "independent":   {"word_reading_min": 95, "word_reading_max": 100, "comprehension_min": 75,  "comprehension_max": 100},
+    "instructional": {"word_reading_min": 83, "word_reading_max": 96,  "comprehension_min": 50,  "comprehension_max": 79},
+    "frustration":   {"word_reading_min": 0,  "word_reading_max": 89,  "comprehension_min": 0,   "comprehension_max": 58}
+  },
+  "combined_profile": [
+    { "word_reading": "independent", "comprehension": "independent", "result": "independent" },
+    { "word_reading": "independent", "comprehension": "instructional", "result": "independent" },
+    { "word_reading": "instructional", "comprehension": "independent", "result": "independent" },
+    { "word_reading": "instructional", "comprehension": "instructional", "result": "instructional" },
+    { "word_reading": "frustration", "comprehension": "independent", "result": "frustration" },
+    { "word_reading": "frustration", "comprehension": "instructional", "result": "frustration" },
+    { "word_reading": "independent", "comprehension": "frustration", "result": "frustration" },
+    { "word_reading": "instructional", "comprehension": "frustration", "result": "frustration" }
+  ],
+  "comprehension_subtypes": {
+    "literal":      "answers explicitly stated in the text",
+    "inferential":  "answers require connecting background knowledge to text",
+    "critical":     "higher-order thinking beyond the text"
+  },
+  "recommendation_strategies": {
+    "independent": {
+      "goal": "Maintenance and Enrichment",
+      "strategies": [
+        "Provide 'Self-Selected Reading' time with advanced leveled texts.",
+        "Encourage participation in Literature Circles or Book Clubs.",
+        "Assign Reading Response Journals focusing on Critical/Evaluative questions."
+      ]
+    },
+    "instructional": {
+      "goal": "Guided Growth",
+      "strategies": [
+        "Use 'Think-Alouds' to model how to handle difficult vocabulary.",
+        "Implement 'Guided Reading' sessions focusing on Inferential questions.",
+        "Use Graphic Organizers to map story structures and main ideas."
+      ]
+    },
+    "frustration": {
+      "goal": "Intensive Intervention",
+      "strategies": [
+        "Switch to 'High-Interest, Low-Vocabulary' materials.",
+        "Use 'Neurological Impress Method' (NIM) or Choral Reading for fluency.",
+        "Intensive Phonics: Focus on CVC patterns and high-frequency sight words."
+      ]
+    }
+  },
+  "behavioral_definitions": {
+    "word_by_word": "Reads haltingly; lacks proper phrasing or fluency; sounds 'robotic.'",
+    "finger_pointing": "Uses a finger or a pointer to track words; indicates a lack of automaticity.",
+    "monotonous": "Reads without expression or variation in pitch; ignores prosody.",
+    "disregards_punctuation": "Fails to pause at periods, commas, or question marks.",
+    "inaudible": "Voice is hardly audible or too soft for the listener to evaluate accurately."
+  },
+  "leveled_selection_rules": {
+    "frustration": {"action": "Move Down", "reason": "Identify the student's basal (functional) level."},
+    "independent": {"action": "Move Up",   "reason": "Identify the student's ceiling (maximum) level."},
+    "instructional": {"action": "Stop",      "reason": "Instructional level found. Functional range established."}
+  }
+}

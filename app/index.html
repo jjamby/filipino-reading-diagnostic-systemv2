@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Filipino Reading Diagnostic System</title>
+<link rel="icon" href="data:,">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<link rel="stylesheet" href="style.css"/>
+<style>
+/* ── Validation Banner ── */
+.validation-banner{border-radius:8px;padding:10px 16px;margin-bottom:16px;}
+.validation-banner-info   {background:rgba(122,184,232,.1);border:1px solid rgba(122,184,232,.3);}
+.validation-banner-success{background:rgba(122,232,176,.1);border:1px solid rgba(122,232,176,.3);}
+.validation-banner-warning{background:rgba(232,168,122,.1);border:1px solid rgba(232,168,122,.3);}
+.validation-banner-danger {background:rgba(232,122,122,.1);border:1px solid rgba(232,122,122,.3);}
+
+/* ── Reading Mode Toggle ── */
+.reading-mode-toggle{display:flex;align-items:center;gap:12px;margin-bottom:18px;padding:10px 14px;background:var(--surface2);border-radius:8px;}
+.reading-mode-toggle>label{font-size:13px;font-weight:500;color:var(--text-muted);}
+.toggle-group{display:flex;}
+.toggle-option{display:flex;align-items:center;cursor:pointer;}
+.toggle-option input{display:none;}
+.toggle-label{padding:7px 16px;font-size:12px;font-weight:500;background:var(--bg);color:var(--text-muted);border:1px solid var(--border);transition:all .2s;}
+.toggle-option:first-child .toggle-label{border-radius:6px 0 0 6px;}
+.toggle-option:last-child  .toggle-label{border-radius:0 6px 6px 0;}
+.toggle-option input:checked+.toggle-label{background:var(--accent);color:var(--bg);border-color:var(--accent);}
+
+/* ── Explanation Box ── */
+.explanation-box{background:rgba(122,184,232,.05);border:1px solid rgba(122,184,232,.2);border-radius:10px;padding:14px;margin-top:12px;}
+.explanation-title{font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--accent2);margin-bottom:10px;}
+.explanation-list{list-style:none;display:flex;flex-direction:column;gap:6px;}
+.explanation-list li{font-size:11.5px;color:var(--text-muted);line-height:1.5;padding-left:14px;position:relative;}
+.explanation-list li::before{content:'›';position:absolute;left:0;color:var(--accent2);}
+
+/* ── Save Modal ── */
+.yui-overlay-mask{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.6);z-index:1000;}
+.yui-module{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:1001;width:440px;background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:0 8px 32px rgba(0,0,0,.4);}
+.yui-hd{background:linear-gradient(180deg,#2a3042,#1f2433);padding:14px 18px;border-radius:8px 8px 0 0;border-bottom:1px solid var(--border);font-size:14px;font-weight:600;display:flex;align-items:center;}
+.yui-bd{padding:18px;}
+.yui-ft{padding:14px 18px;border-top:1px solid var(--border);text-align:right;}
+.save-summary{background:var(--surface2);border-radius:6px;padding:14px;margin-bottom:14px;}
+.save-summary p{font-size:13px;margin:4px 0;color:var(--text-muted);}
+.save-summary strong{color:var(--text);}
+.save-recommendations strong{font-size:12px;color:var(--text-muted);display:block;margin-bottom:8px;}
+.save-recommendations ul{list-style:none;padding:0;margin:0;}
+.save-recommendations ul li{padding:5px 10px;background:var(--surface2);border-radius:4px;margin-bottom:5px;font-size:11px;color:var(--text-muted);border-left:3px solid var(--accent);}
+.yui-btn{padding:8px 20px;border-radius:6px;font-size:13px;font-weight:500;cursor:pointer;border:1px solid var(--border);background:var(--surface2);color:var(--text);transition:all .2s;}
+.yui-btn:hover{background:var(--border);}
+.level-independent{color:#7ae8b0;font-weight:600;}
+.level-instructional{color:#e8a87a;font-weight:600;}
+.level-frustration{color:#e87a7a;font-weight:600;}
+
+/* ── Dashboard Section Filter ── */
+.dash-filter-row{display:flex;align-items:center;gap:12px;margin-top:12px;}
+.dash-filter-row label{font-size:12px;color:var(--text-muted);}
+.dash-filter-row select{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:6px 12px;border-radius:6px;font-size:12px;outline:none;}
+.dash-filter-row button{padding:6px 14px;font-size:12px;background:rgba(232,201,122,.1);color:var(--accent);border:1px solid rgba(232,201,122,.2);border-radius:6px;cursor:pointer;}
+
+/* ── Dashboard Chart + Analysis ── */
+.dash-analysis{display:grid;grid-template-columns:200px 1fr;gap:16px;margin-bottom:20px;}
+.dash-chart-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px;}
+.dash-chart-card .card-title{font-size:13px;font-weight:600;margin-bottom:4px;}
+.dash-chart-card .card-sub{font-size:11px;color:var(--text-muted);margin-bottom:12px;}
+.dash-chart-wrap{height:160px;position:relative;}
+.dash-metrics-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px;}
+.dash-metrics-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;}
+.dash-metric{background:var(--surface2);border-radius:8px;padding:12px;}
+.dash-metric .m-label{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-dim);margin-bottom:4px;}
+.dash-metric .m-val{font-size:22px;font-weight:700;font-family:'Playfair Display',serif;color:var(--accent);}
+.dash-metric.blue  .m-val{color:var(--accent2);}
+.dash-metric.green .m-val{color:var(--green);}
+.dash-metric.muted .m-val{color:var(--text-muted);font-size:18px;}
+
+/* ── Results Table ── */
+.results-filter-row{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;align-items:flex-end;}
+.filter-chip{display:flex;flex-direction:column;gap:4px;}
+.filter-chip label{font-size:10.5px;color:var(--text-muted);font-weight:500;}
+.filter-chip input,.filter-chip select{background:var(--surface);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:6px;font-size:12px;outline:none;min-width:140px;}
+.filter-chip input::placeholder{color:var(--text-dim);}
+.filter-chip button{padding:7px 14px;background:var(--surface2);color:var(--text-muted);border:1px solid var(--border);border-radius:6px;font-size:12px;cursor:pointer;}
+.results-summary-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;}
+.summary-chip{font-size:11px;padding:4px 10px;border-radius:99px;background:var(--surface2);border:1px solid var(--border);color:var(--text-muted);}
+.summary-chip.ind{color:var(--green);}
+.summary-chip.ins{color:var(--accent2);}
+.summary-chip.fru{color:var(--red);}
+.results-table-wrap{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden;margin-bottom:12px;}
+.rt{width:100%;border-collapse:collapse;font-size:12.5px;}
+.rt thead{background:var(--surface2);}
+.rt th{padding:12px 10px;text-align:left;font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border);}
+.rt tbody tr.result-row{border-bottom:1px solid var(--border);cursor:pointer;transition:background .15s;}
+.rt tbody tr.result-row:hover{background:var(--surface2);}
+.rt td{padding:11px 10px;vertical-align:middle;}
+.expand-icon{font-size:10px;color:var(--text-dim);margin-right:4px;display:inline-block;transition:transform .2s;}
+.level-badge{display:inline-flex;align-items:center;font-weight:500;padding:3px 9px;border-radius:6px;font-size:11px;}
+.level-badge.level-independent{background:rgba(122,232,176,.15);color:var(--green);}
+.level-badge.level-instructional{background:rgba(122,184,232,.15);color:var(--accent2);}
+.level-badge.level-frustration{background:rgba(232,122,122,.15);color:var(--red);}
+.src-badge{font-size:9px;font-weight:700;padding:2px 7px;border-radius:4px;text-transform:uppercase;}
+.src-badge.hist{background:rgba(122,132,153,.2);color:var(--text-muted);}
+.src-badge.live{background:rgba(122,232,176,.15);color:var(--green);}
+.results-count{font-size:11.5px;color:var(--text-muted);text-align:right;padding:4px 0;}
+
+/* ── Detail Panel ── */
+.detail-panel{background:var(--bg);padding:20px;border-top:1px solid var(--border);}
+.detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;}
+.detail-section{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;}
+.detail-title{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-bottom:12px;}
+.detail-row{display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px;color:var(--text-muted);}
+.detail-row strong{color:var(--text);}
+.detail-reco-list,.detail-expl-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:5px;}
+.detail-reco-list li{font-size:11.5px;color:var(--text-muted);padding:5px 8px;background:var(--surface2);border-radius:4px;border-left:3px solid var(--accent);line-height:1.4;}
+.detail-expl-list li{font-size:11.5px;color:var(--text-muted);line-height:1.5;padding-left:12px;position:relative;}
+.detail-expl-list li::before{content:'›';position:absolute;left:0;color:var(--accent2);}
+
+/* ── Section Profile ── */
+.sp-select-row{display:flex;gap:12px;align-items:center;margin-bottom:24px;}
+.sp-select-row select{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:8px;font-size:13px;outline:none;min-width:200px;}
+.sp-select-row button{padding:10px 20px;background:var(--accent);color:var(--bg);border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;}
+.sp-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;}
+.sp-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;position:relative;overflow:hidden;}
+.sp-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;}
+.sp-card.gold::before{background:linear-gradient(90deg,var(--accent),transparent);}
+.sp-card.green::before{background:linear-gradient(90deg,var(--green),transparent);}
+.sp-card.blue::before{background:linear-gradient(90deg,var(--accent2),transparent);}
+.sp-card.red::before{background:linear-gradient(90deg,var(--red),transparent);}
+.sp-label{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);margin-bottom:6px;}
+.sp-val{font-size:28px;font-weight:700;font-family:'Playfair Display',serif;}
+.sp-card.gold  .sp-val{color:var(--accent);}
+.sp-card.green .sp-val{color:var(--green);}
+.sp-card.blue  .sp-val{color:var(--accent2);}
+.sp-card.red   .sp-val{color:var(--red);}
+.sp-sub{font-size:11px;color:var(--text-muted);margin-top:2px;}
+.sp-avgs{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px;}
+.sp-avg-item{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 16px;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--text-muted);}
+.sp-avg-item strong{color:var(--text);font-size:14px;margin-left:4px;}
+.sp-chart-wrap{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px;margin-bottom:20px;height:260px;position:relative;}
+.sp-modules{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+.sp-module{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px;}
+.sp-module-title{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-bottom:14px;}
+.sp-reco-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:8px;}
+.sp-reco-list li{font-size:12.5px;color:var(--text-muted);line-height:1.5;padding:8px 12px;background:var(--surface2);border-radius:6px;border-left:3px solid var(--accent);}
+.sp-expl-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:8px;}
+.sp-expl-list li{font-size:12.5px;color:var(--text-muted);line-height:1.5;padding-left:14px;position:relative;}
+.sp-expl-list li::before{content:'›';position:absolute;left:0;color:var(--accent2);font-size:14px;}
+
+/* ── Admin Panel ── */
+.admin-stats-row{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:24px;}
+.admin-stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;position:relative;overflow:hidden;}
+.admin-stat::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;}
+.admin-stat.gold::before{background:linear-gradient(90deg,var(--accent),transparent);}
+.admin-stat.blue::before{background:linear-gradient(90deg,var(--accent2),transparent);}
+.admin-stat.green::before{background:linear-gradient(90deg,var(--green),transparent);}
+.admin-stat .stat-label{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);margin-bottom:8px;}
+.admin-stat .stat-val{font-size:32px;font-weight:700;font-family:'Playfair Display',serif;}
+.admin-stat.gold  .stat-val{color:var(--accent);}
+.admin-stat.blue  .stat-val{color:var(--accent2);}
+.admin-stat.green .stat-val{color:var(--green);}
+.admin-stat .stat-sub{font-size:11px;color:var(--text-muted);margin-top:4px;}
+.admin-table-wrap{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden;}
+.admin-search{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:6px;font-size:12px;outline:none;width:220px;margin-bottom:14px;}
+.admin-search::placeholder{color:var(--text-dim);}
+.role-pill{display:inline-block;font-size:10px;font-weight:700;padding:2px 8px;border-radius:99px;text-transform:uppercase;}
+.role-pill.admin  {background:rgba(232,201,122,.12);color:var(--accent);border:1px solid rgba(232,201,122,.25);}
+.role-pill.teacher{background:rgba(122,184,232,.12);color:var(--accent2);border:1px solid rgba(122,184,232,.25);}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- Sidebar -->
+<aside class="sidebar">
+    <div class="logo">
+        <div class="logo-badge">Expert System</div>
+        <h1>Filipino Reading Diagnostic</h1>
+        <p>Grade 8 · Phil-IRI Framework</p>
+    </div>
+    <div class="nav-label">Navigation</div>
+    <div class="nav-item active" data-view="dashboard" onclick="switchView('dashboard',this)"><span class="icon">◈</span> Dashboard</div>
+    <div class="nav-item" data-view="assessment" onclick="switchView('assessment',this)"><span class="icon">✦</span> New Assessment</div>
+    <div class="nav-item" data-view="results" onclick="switchView('results',this)"><span class="icon">◎</span> Results</div>
+    <div class="nav-item" data-view="section" onclick="switchView('section',this)"><span class="icon">⊟</span> Section Profile</div>
+    <div class="nav-item" data-view="knowledge" onclick="switchView('knowledge',this)"><span class="icon">⊞</span> Knowledge Base</div>
+
+    <!-- Admin only — hidden by default, shown via JS -->
+    <div id="adminNavGroup" style="display:none;">
+        <div class="nav-label">Administration</div>
+        <div class="nav-item" data-view="admin" onclick="switchView('admin',this)"><span class="icon">⚙</span> Admin Panel</div>
+    </div>
+
+    <div class="sidebar-footer">
+        <div class="expert-badge" style="flex-direction:column;align-items:flex-start;gap:8px;padding:10px 12px;width:100%;">
+            <div style="display:flex;align-items:center;gap:8px;">
+                <div class="expert-avatar" id="userAvatar"
+                     style="width:28px;height:28px;border-radius:6px;background:linear-gradient(135deg,var(--accent2),var(--accent));display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#0d0f14;flex-shrink:0;">?</div>
+                <div style="overflow:hidden;">
+                    <div id="userName" style="font-size:12px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">User</div>
+                    <div id="userRole" style="font-size:10px;color:var(--text-muted);text-transform:capitalize;">teacher</div>
+                </div>
+            </div>
+            <button onclick="logout()"
+                    style="width:100%;padding:6px 10px;background:rgba(232,122,122,0.08);border:1px solid rgba(232,122,122,0.2);border-radius:6px;color:var(--red);font-family:'DM Sans',sans-serif;font-size:11.5px;font-weight:500;cursor:pointer;text-align:left;transition:all 0.2s;"
+                    onmouseover="this.style.background='rgba(232,122,122,0.15)'"
+                    onmouseout="this.style.background='rgba(232,122,122,0.08)'">
+                ⎋ &nbsp;Sign Out
+            </button>
+        </div>
+    </div>
+</aside>
+
+<!-- Main -->
+<main class="main">
+
+<!-- ── Dashboard ── -->
+<div class="view active" id="view-dashboard">
+    <div class="page-header">
+        <div class="breadcrumb">Overview</div>
+        <h2>Diagnostic Dashboard</h2>
+        <p>Class-level reading comprehension summary based on Phil-IRI and DepEd MELCs.</p>
+        <div class="dash-filter-row">
+            <label>Section:</label>
+            <select id="dashSectionFilter" onchange="filterDashboard()"><option value="">All Sections</option></select>
+            <button onclick="filterDashboard()">Apply</button>
+        </div>
+        <div id="validationBanner" class="validation-banner validation-banner-info" style="margin-top:12px;">
+            <span style="font-size:12px;">Loading validation data...</span>
+        </div>
+    </div>
+    <div class="stats-row">
+        <div class="stat-card gold"><div class="stat-label">Students Assessed</div><div class="stat-value">—</div><div class="stat-sub">All sections</div></div>
+        <div class="stat-card green"><div class="stat-label">Independent Level</div><div class="stat-value">—</div><div class="stat-sub">—</div></div>
+        <div class="stat-card blue"><div class="stat-label">Instructional Level</div><div class="stat-value">—</div><div class="stat-sub">—</div></div>
+        <div class="stat-card red"><div class="stat-label">Frustration Level</div><div class="stat-value">—</div><div class="stat-sub">—</div></div>
+    </div>
+    <div class="dash-analysis">
+        <div class="dash-chart-card">
+            <div class="card-title">Level Distribution</div>
+            <div class="card-sub">All assessed students</div>
+            <div class="dash-chart-wrap"><canvas id="dashChart"></canvas></div>
+        </div>
+        <div class="dash-metrics-card">
+            <div class="card-title">Key Metrics</div>
+            <div class="card-sub">Class averages and data source breakdown</div>
+            <div class="dash-metrics-grid">
+                <div class="dash-metric"><div class="m-label">Avg Word Recognition</div><div class="m-val" id="avgWordReading">—</div></div>
+                <div class="dash-metric blue"><div class="m-label">Avg Comprehension</div><div class="m-val" id="avgComprehension">—</div></div>
+                <div class="dash-metric muted"><div class="m-label">Historical Records</div><div class="m-val" id="histCount">—</div></div>
+                <div class="dash-metric green"><div class="m-label">Live Assessments</div><div class="m-val" id="liveCount">—</div></div>
+            </div>
+        </div>
+    </div>
+    <div class="section-grid">
+        <div class="card">
+            <div class="card-title">Class Competency Profile</div>
+            <div class="card-sub">Average mastery across all assessed students</div>
+            <div class="competency-list">
+                <div class="competency-item">
+                    <div class="comp-header"><span class="comp-name">Literal Comprehension</span><span class="comp-pct green-text" id="pct-literal">—</span></div>
+                    <div class="comp-bar-bg"><div class="comp-bar-fill fill-green" id="bar-literal" style="width:0%"></div></div>
+                </div>
+                <div class="competency-item">
+                    <div class="comp-header"><span class="comp-name">Word Recognition</span><span class="comp-pct blue-text" id="pct-word">—</span></div>
+                    <div class="comp-bar-bg"><div class="comp-bar-fill fill-blue" id="bar-word" style="width:0%"></div></div>
+                </div>
+                <div class="competency-item">
+                    <div class="comp-header"><span class="comp-name">Reading Fluency (est.)</span><span class="comp-pct orange-text" id="pct-vocab">—</span></div>
+                    <div class="comp-bar-bg"><div class="comp-bar-fill fill-orange" id="bar-vocab" style="width:0%"></div></div>
+                </div>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-title">Recent Live Assessments</div>
+            <div class="card-sub">Latest diagnoses from the engine</div>
+            <table class="recent-table">
+                <thead><tr><th>Student</th><th>Level</th><th>Section</th><th>Date</th></tr></thead>
+                <tbody id="recentAssessments">
+                    <tr><td colspan="4" style="padding:12px;color:var(--text-muted);font-size:12px;">Loading...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ── Assessment ── -->
+<div class="view" id="view-assessment">
+    <div class="page-header">
+        <div class="breadcrumb">Assessment</div>
+        <h2>New Student Assessment</h2>
+        <p>Enter student scores. The system will classify the reading level and generate recommendations.</p>
+    </div>
+    <div class="assessment-layout">
+        <div class="assessment-left">
+            <div class="form-section">
+                <div class="form-section-title"><span class="num">1</span> Student Information</div>
+                <div class="form-grid">
+                    <div class="form-group"><label>Last Name <span style="color:var(--red);">*</span></label><input type="text" id="lastName" placeholder="e.g. Santos"/><div class="error-message"></div></div>
+                    <div class="form-group"><label>First Name <span style="color:var(--red);">*</span></label><input type="text" id="firstName" placeholder="e.g. Maria"/><div class="error-message"></div></div>
+                    <div class="form-group"><label>Section</label>
+                        <select id="section">
+                            <option>Grade 8 — Sampaguita</option><option>Grade 8 — Rosal</option>
+                            <option>Grade 8 — Dahlia</option><option>Grade 8 — Orchid</option>
+                        </select>
+                    </div>
+                    <div class="form-group"><label>Assessment Date <span style="color:var(--red);">*</span></label><input type="date" id="assessDate"/><div class="error-message"></div></div>
+                    <div class="form-group"><label>Primary Language at Home</label>
+                        <select id="language"><option>Filipino</option><option>Tagalog</option><option>English (Taglish)</option><option>Regional Language</option></select>
+                    </div>
+                    <div class="form-group"><label>Reading Passage</label>
+                        <select id="passage"><option>Phil-IRI Grade 8 Passage A</option><option>Phil-IRI Grade 8 Passage B</option><option>Phil-IRI Grade 8 Passage C</option><option>Phil-IRI Grade 8 Passage D</option></select>
+                    </div>
+                </div>
+            </div>
+            <div class="form-section">
+                <div class="form-section-title"><span class="num">2</span> Assessment Scores</div>
+                <div class="reading-mode-toggle">
+                    <label>Reading Mode:</label>
+                    <div class="toggle-group">
+                        <label class="toggle-option"><input type="radio" name="readingMode" id="readingModeOral" value="oral" checked onchange="updateMiscueSectionVisibility();updateResult()"/><span class="toggle-label">Oral Reading</span></label>
+                        <label class="toggle-option"><input type="radio" name="readingMode" id="readingModeSilent" value="silent" onchange="updateMiscueSectionVisibility();updateResult()"/><span class="toggle-label">Silent Reading</span></label>
+                    </div>
+                </div>
+                <div class="score-grid">
+                    <div class="score-item"><label>GST (Screening Test)</label><div class="score-row"><input type="number" class="score-input" id="gstScore" min="0" max="20" value="0" oninput="updateResult()"/><div class="spinner-buttons"><button class="spinner-btn" type="button">▲</button><button class="spinner-btn" type="button">▼</button></div><span class="score-sep">/ 20</span></div></div>
+                    <div class="score-item"><label>Vocabulary</label><div class="score-row"><input type="number" class="score-input" id="vocabScore" min="0" max="10" value="0" oninput="updateResult()"/><div class="spinner-buttons"><button class="spinner-btn" type="button">▲</button><button class="spinner-btn" type="button">▼</button></div><span class="score-sep">/ 10</span></div></div>
+                    <div class="score-item"><label>Literal Comprehension</label><div class="score-row"><input type="number" class="score-input" id="literalScore" min="0" max="10" value="0" oninput="updateResult()"/><div class="spinner-buttons"><button class="spinner-btn" type="button">▲</button><button class="spinner-btn" type="button">▼</button></div><span class="score-sep">/ 10</span></div></div>
+                    <div class="score-item"><label>Inferential Reasoning</label><div class="score-row"><input type="number" class="score-input" id="inferScore" min="0" max="10" value="0" oninput="updateResult()"/><div class="spinner-buttons"><button class="spinner-btn" type="button">▲</button><button class="spinner-btn" type="button">▼</button></div><span class="score-sep">/ 10</span></div></div>
+                    <div class="score-item"><label>Main Idea Identification</label><div class="score-row"><input type="number" class="score-input" id="mainIdeaScore" min="0" max="10" value="0" oninput="updateResult()"/><div class="spinner-buttons"><button class="spinner-btn" type="button">▲</button><button class="spinner-btn" type="button">▼</button></div><span class="score-sep">/ 10</span></div></div>
+                    <div class="score-item"><label>Reading Fluency (WPM)</label><div class="score-row"><input type="number" class="score-input" id="fluencyScore" min="0" max="300" value="0" oninput="updateResult()"/><div class="spinner-buttons"><button class="spinner-btn" type="button">▲</button><button class="spinner-btn" type="button">▼</button></div><span class="score-sep">WPM</span></div></div>
+                    <div class="score-item"><label>Word Recognition</label><div class="score-row"><input type="number" class="score-input" id="wordRecScore" min="0" max="20" value="0" oninput="updateResult()"/><div class="spinner-buttons"><button class="spinner-btn" type="button">▲</button><button class="spinner-btn" type="button">▼</button></div><span class="score-sep">/ 20</span></div></div>
+                </div>
+            </div>
+            <div class="form-section" id="miscueSection">
+                <div class="form-section-title"><span class="num">2a</span> Miscue Analysis <span style="font-size:11px;color:var(--text-muted);margin-left:8px;">(Oral Reading Only)</span></div>
+                <div class="score-grid">
+                    <div class="score-item"><label>Substitutions <span style="font-size:10px;color:var(--text-dim);">(max 50)</span></label><div class="score-row"><input type="number" class="score-input" id="miscueSub" min="0" max="50" value="0" oninput="updateResult()"/><div class="spinner-buttons"><button class="spinner-btn" type="button">▲</button><button class="spinner-btn" type="button">▼</button></div></div></div>
+                    <div class="score-item"><label>Omissions <span style="font-size:10px;color:var(--text-dim);">(max 50)</span></label><div class="score-row"><input type="number" class="score-input" id="miscueOmission" min="0" max="50" value="0" oninput="updateResult()"/><div class="spinner-buttons"><button class="spinner-btn" type="button">▲</button><button class="spinner-btn" type="button">▼</button></div></div></div>
+                    <div class="score-item"><label>Insertions <span style="font-size:10px;color:var(--text-dim);">(max 20)</span></label><div class="score-row"><input type="number" class="score-input" id="miscueInsertion" min="0" max="20" value="0" oninput="updateResult()"/><div class="spinner-buttons"><button class="spinner-btn" type="button">▲</button><button class="spinner-btn" type="button">▼</button></div></div></div>
+                    <div class="score-item"><label>Repetitions <span style="font-size:10px;color:var(--text-dim);">(max 20)</span></label><div class="score-row"><input type="number" class="score-input" id="miscueRepetition" min="0" max="20" value="0" oninput="updateResult()"/><div class="spinner-buttons"><button class="spinner-btn" type="button">▲</button><button class="spinner-btn" type="button">▼</button></div></div></div>
+                    <div class="score-item"><label>Self-Corrections <span style="font-size:10px;color:var(--text-dim);">(max 20)</span></label><div class="score-row"><input type="number" class="score-input" id="miscueSelfcorr" min="0" max="20" value="0" oninput="updateResult()"/><div class="spinner-buttons"><button class="spinner-btn" type="button">▲</button><button class="spinner-btn" type="button">▼</button></div></div></div>
+                    <div class="score-item"><label>Mispronunciations <span style="font-size:10px;color:var(--text-dim);">(max 30)</span></label><div class="score-row"><input type="number" class="score-input" id="miscueMispronunciation" min="0" max="30" value="0" oninput="updateResult()"/><div class="spinner-buttons"><button class="spinner-btn" type="button">▲</button><button class="spinner-btn" type="button">▼</button></div></div></div>
+                    <div class="score-item"><label>Transpositions <span style="font-size:10px;color:var(--text-dim);">(max 10)</span></label><div class="score-row"><input type="number" class="score-input" id="miscueTransposition" min="0" max="10" value="0" oninput="updateResult()"/><div class="spinner-buttons"><button class="spinner-btn" type="button">▲</button><button class="spinner-btn" type="button">▼</button></div></div></div>
+                    <div class="score-item"><label>Reversals <span style="font-size:10px;color:var(--text-dim);">(max 10)</span></label><div class="score-row"><input type="number" class="score-input" id="miscueReversal" min="0" max="10" value="0" oninput="updateResult()"/><div class="spinner-buttons"><button class="spinner-btn" type="button">▲</button><button class="spinner-btn" type="button">▼</button></div></div></div>
+                </div>
+            </div>
+            <div class="form-section">
+                <div class="form-section-title"><span class="num">2b</span> Comprehension L/I/C Breakdown <span style="font-size:11px;color:var(--text-muted);margin-left:8px;">(Literal/Inferential/Critical)</span></div>
+                <div style="font-size:11px;color:var(--text-muted);margin-bottom:14px;">Categorize comprehension questions by type for detailed skill analysis.</div>
+                <div class="score-grid">
+                    <div class="score-item"><label>Literal Questions <span style="font-size:10px;color:var(--text-dim);">Answers stated in text</span></label><div class="score-row"><input type="number" class="score-input" id="compLiteral" min="0" max="10" value="0" oninput="updateResult()"/><div class="spinner-buttons"><button class="spinner-btn" type="button">▲</button><button class="spinner-btn" type="button">▼</button></div><span class="score-sep">/ 10</span></div></div>
+                    <div class="score-item"><label>Inferential Questions <span style="font-size:10px;color:var(--text-dim);">Background knowledge + text</span></label><div class="score-row"><input type="number" class="score-input" id="compInferential" min="0" max="10" value="0" oninput="updateResult()"/><div class="spinner-buttons"><button class="spinner-btn" type="button">▲</button><button class="spinner-btn" type="button">▼</button></div><span class="score-sep">/ 10</span></div></div>
+                    <div class="score-item"><label>Critical Questions <span style="font-size:10px;color:var(--text-dim);">Higher-order thinking</span></label><div class="score-row"><input type="number" class="score-input" id="compCritical" min="0" max="10" value="0" oninput="updateResult()"/><div class="spinner-buttons"><button class="spinner-btn" type="button">▲</button><button class="spinner-btn" type="button">▼</button></div><span class="score-sep">/ 10</span></div></div>
+                    <div class="score-item" style="background:var(--surface2);border-radius:6px;padding:8px;"><label style="font-weight:600;font-size:12px;">Total Items</label><div class="score-row"><input type="number" class="score-input" id="compTotalItems" min="0" max="30" value="30" oninput="updateResult()" style="background:var(--surface);"/><div class="spinner-buttons"><button class="spinner-btn" type="button">▲</button><button class="spinner-btn" type="button">▼</button></div><span class="score-sep">items</span></div></div>
+                </div>
+                <div id="compItemsWarning" style="display:none;background:rgba(232,168,122,0.15);border:1px solid rgba(232,168,122,0.4);border-radius:6px;padding:10px;margin-top:10px;font-size:12px;color:var(--accent);"></div>
+            </div>
+            <div class="form-section" id="behaviorSection">
+                <div class="form-section-title"><span class="num">2c</span> Oral Reading Behaviors <span style="font-size:11px;color:var(--text-muted);margin-left:8px;">(Observation Checklist - Optional)</span></div>
+                <div style="font-size:11px;color:var(--text-muted);margin-bottom:14px;">Check observed behaviors during oral reading. From Form 4 of Phil-IRI Manual.</div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
+                    <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:12.5px;padding:10px;background:var(--surface);border:1px solid var(--border);border-radius:8px;transition:all 0.2s;user-select:none;" onmouseover="this.style.borderColor='var(--accent2)';this.style.background='rgba(122,184,232,0.05)'" onmouseout="this.style.borderColor='var(--border)';this.style.background='var(--surface)'"><input type="checkbox" id="behWordByWord" name="reading_behaviors" value="word_by_word" style="cursor:pointer;width:18px;height:18px;"/><span>Word-by-Word Reading</span></label>
+                    <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:12.5px;padding:10px;background:var(--surface);border:1px solid var(--border);border-radius:8px;transition:all 0.2s;user-select:none;" onmouseover="this.style.borderColor='var(--accent2)';this.style.background='rgba(122,184,232,0.05)'" onmouseout="this.style.borderColor='var(--border)';this.style.background='var(--surface)'"><input type="checkbox" id="behFingerPointing" name="reading_behaviors" value="finger_pointing" style="cursor:pointer;width:18px;height:18px;"/><span>Finger-Pointing/Tracking</span></label>
+                    <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:12.5px;padding:10px;background:var(--surface);border:1px solid var(--border);border-radius:8px;transition:all 0.2s;user-select:none;" onmouseover="this.style.borderColor='var(--accent2)';this.style.background='rgba(122,184,232,0.05)'" onmouseout="this.style.borderColor='var(--border)';this.style.background='var(--surface)'"><input type="checkbox" id="behMonotonous" name="reading_behaviors" value="monotonous" style="cursor:pointer;width:18px;height:18px;"/><span>Monotonous Tone</span></label>
+                    <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:12.5px;padding:10px;background:var(--surface);border:1px solid var(--border);border-radius:8px;transition:all 0.2s;user-select:none;" onmouseover="this.style.borderColor='var(--accent2)';this.style.background='rgba(122,184,232,0.05)'" onmouseout="this.style.borderColor='var(--border)';this.style.background='var(--surface)'"><input type="checkbox" id="behDisregardsPunct" name="reading_behaviors" value="disregards_punctuation" style="cursor:pointer;width:18px;height:18px;"/><span>Disregards Punctuation</span></label>
+                    <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:12.5px;padding:10px;background:var(--surface);border:1px solid var(--border);border-radius:8px;transition:all 0.2s;user-select:none;" onmouseover="this.style.borderColor='var(--accent2)';this.style.background='rgba(122,184,232,0.05)'" onmouseout="this.style.borderColor='var(--border)';this.style.background='var(--surface)'"><input type="checkbox" id="behInaudible" name="reading_behaviors" value="inaudible" style="cursor:pointer;width:18px;height:18px;"/><span>Voice Hardly Audible</span></label>
+                    <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:12.5px;padding:10px;background:var(--surface);border:1px solid var(--border);border-radius:8px;transition:all 0.2s;user-select:none;" onmouseover="this.style.borderColor='var(--accent2)';this.style.background='rgba(122,184,232,0.05)'" onmouseout="this.style.borderColor='var(--border)';this.style.background='var(--surface)'"><input type="checkbox" id="behTension" name="reading_behaviors" value="tension" style="cursor:pointer;width:18px;height:18px;"/><span>Tension/Anxiety</span></label>
+                    <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:12.5px;padding:10px;background:var(--surface);border:1px solid var(--border);border-radius:8px;transition:all 0.2s;user-select:none;" onmouseover="this.style.borderColor='var(--accent2)';this.style.background='rgba(122,184,232,0.05)'" onmouseout="this.style.borderColor='var(--border)';this.style.background='var(--surface)'"><input type="checkbox" id="behExcessRep" name="reading_behaviors" value="repetition" style="cursor:pointer;width:18px;height:18px;"/><span>Excessive Repetition</span></label>
+                    <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:12.5px;padding:10px;background:var(--surface);border:1px solid var(--border);border-radius:8px;transition:all 0.2s;user-select:none;" onmouseover="this.style.borderColor='var(--accent2)';this.style.background='rgba(122,184,232,0.05)'" onmouseout="this.style.borderColor='var(--border)';this.style.background='var(--surface)'"><input type="checkbox" id="behSelfCorr" name="reading_behaviors" value="self_correction" style="cursor:pointer;width:18px;height:18px;"/><span>Self-Corrections (Positive)</span></label>
+                </div>
+            </div>
+            <div class="form-section">
+                <div class="form-section-title"><span class="num">3</span> Teacher Notes</div>
+                <div class="form-group"><label>Observations (optional)</label><textarea id="teacher_comments" placeholder="e.g. Student paused frequently at unfamiliar words..."></textarea></div>
+            </div>
+            <div class="btn-row"><button class="btn btn-ghost" onclick="clearForm()">Clear</button></div>
+        </div>
+        <div class="result-panel">
+            <div class="result-card">
+                <div class="result-level-display">
+                    <div class="result-level-label">Reading Level</div>
+                    <div class="result-level-value pending" id="resultLevel">Awaiting Input</div>
+                    <div class="result-confidence" id="resultConfidence">Enter scores to generate diagnosis</div>
+                </div>
+                <div class="result-competencies">
+                    <div class="result-comp"><span class="result-comp-name">Vocabulary</span><span class="result-comp-badge badge-pending" id="badge-vocab">—</span></div>
+                    <div class="result-comp"><span class="result-comp-name">Literal Comprehension</span><span class="result-comp-badge badge-pending" id="badge-literal">—</span></div>
+                    <div class="result-comp"><span class="result-comp-name">Inferential Reasoning</span><span class="result-comp-badge badge-pending" id="badge-infer">—</span></div>
+                    <div class="result-comp"><span class="result-comp-name">Main Idea ID</span><span class="result-comp-badge badge-pending" id="badge-mainidea">—</span></div>
+                    <div class="result-comp"><span class="result-comp-name">Reading Fluency</span><span class="result-comp-badge badge-pending" id="badge-fluency">—</span></div>
+                </div>
+                <div class="reco-box">
+                    <div class="reco-title">Remediation Recommendations</div>
+                    <ul class="reco-list" id="recoList"><li class="reco-empty">Enter scores to generate recommendations automatically.</li></ul>
+                </div>
+                <div class="explanation-box" id="explanationBox" style="display:none;">
+                    <div class="explanation-title">⚙ Engine Explanation — Why This Diagnosis?</div>
+                    <ul class="explanation-list" id="explanationList"></ul>
+                </div>
+            </div>
+            <button class="btn btn-primary btn-full" onclick="saveResult()">Save to Records</button>
+        </div>
+    </div>
+    <div id="save-overlay" class="yui-overlay-mask" style="display:none;" onclick="hideSaveConfirmation()"></div>
+    <div id="save-confirmation" class="yui-module" style="display:none;">
+        <div class="yui-hd"><span style="color:var(--green);margin-right:8px;">✓</span> Assessment Saved</div>
+        <div class="yui-bd">
+            <div class="save-summary">
+                <p><strong>Student:</strong> <span id="saved-student-name">—</span></p>
+                <p><strong>Reading Level:</strong> <span id="saved-reading-level">—</span></p>
+                <p><strong>Priority:</strong> <span id="saved-priority">—</span></p>
+            </div>
+            <div class="save-recommendations"><strong>Recommendations saved:</strong><ul id="saved-reco-list"></ul></div>
+        </div>
+        <div class="yui-ft"><button class="yui-btn" onclick="hideSaveConfirmation()">Close</button></div>
+    </div>
+</div>
+
+<!-- ── Results ── -->
+<div class="view" id="view-results">
+    <div class="page-header">
+        <div class="breadcrumb">Records</div>
+        <h2>Assessment Results</h2>
+        <p>All student diagnostic records. Click a row to expand full details.</p>
+    </div>
+    <div class="results-filter-row">
+        <div class="filter-chip"><label>Search</label><input type="text" id="resSearch" placeholder="Student name..." oninput="applyResultsFilters()"/></div>
+        <div class="filter-chip"><label>Section</label><select id="resSection" onchange="applyResultsFilters()"><option value="">All Sections</option></select></div>
+        <div class="filter-chip"><label>Source</label>
+            <select id="resSource" onchange="applyResultsFilters()">
+                <option value="">All Sources</option><option value="historical">Historical</option><option value="engine-diagnosed">Live</option>
+            </select>
+        </div>
+        <div class="filter-chip"><label>Level</label>
+            <select id="resLevel" onchange="applyResultsFilters()">
+                <option value="">All Levels</option><option value="Independent">Independent</option><option value="Instructional">Instructional</option><option value="Frustration">Frustration</option>
+            </select>
+        </div>
+        <div class="filter-chip"><label>Date Range</label>
+            <select id="resDate" onchange="applyResultsFilters()">
+                <option value="">All Time</option><option value="week">This Week</option><option value="month">This Month</option>
+            </select>
+        </div>
+        <div class="filter-chip"><label>&nbsp;</label><button onclick="clearResultsFilters()">Reset</button></div>
+    </div>
+    <div id="resultsSummary" class="results-summary-row"></div>
+    <div class="results-table-wrap">
+        <table class="rt">
+            <thead><tr>
+                <th>Student</th><th>Section</th><th>Level</th>
+                <th>Word Rec</th><th>Comp</th><th>Type</th>
+                <th>Source</th><th>Date</th><th>GST</th>
+                <th id="th-logged-by" style="display:none;">Logged By</th>
+            </tr></thead>
+            <tbody id="resultsTableBody">
+                <tr><td colspan="9" style="text-align:center;padding:30px;color:var(--text-muted);">Loading...</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <div id="resultsCount" class="results-count"></div>
+</div>
+
+<!-- ── Section Profile ── -->
+<div class="view" id="view-section">
+    <div class="page-header">
+        <div class="breadcrumb">Analysis</div>
+        <h2>Section Profile</h2>
+        <p>Collective reading data, group recommendations, and engine explanation for a specific class section.</p>
+    </div>
+    <div class="sp-select-row">
+        <select id="sectionProfileSelect"><option value="">Select a section...</option></select>
+        <button onclick="fetchSectionProfile()">Load Profile</button>
+    </div>
+    <div id="sectionProfileContent">
+        <p style="color:var(--text-muted);font-size:13px;">Select a section above to view its profile.</p>
+    </div>
+</div>
+
+<!-- ── Admin Panel ── -->
+<div class="view" id="view-admin">
+    <div class="page-header">
+        <div class="breadcrumb">Administration</div>
+        <h2>Admin Panel</h2>
+        <p>All registered users, historical records, and live assessments across all teachers.</p>
+    </div>
+
+    <!-- Stats row -->
+    <div class="admin-stats-row">
+        <div class="admin-stat gold">
+            <div class="stat-label">Registered Users</div>
+            <div class="stat-val" id="adminStatUsers">—</div>
+            <div class="stat-sub">All accounts</div>
+        </div>
+        <div class="admin-stat blue">
+            <div class="stat-label">Historical Records</div>
+            <div class="stat-val" id="adminStatHist">—</div>
+            <div class="stat-sub">From CSV</div>
+        </div>
+        <div class="admin-stat green">
+            <div class="stat-label">Live Assessments</div>
+            <div class="stat-val" id="adminStatLive">—</div>
+            <div class="stat-sub">All teachers</div>
+        </div>
+    </div>
+
+    <!-- Registered Users Table -->
+    <div class="card" style="margin-bottom:20px;">
+        <div class="card-title" style="margin-bottom:4px;">Registered Users</div>
+        <div class="card-sub">All accounts in the system.</div>
+        <input type="text" class="admin-search" id="adminUserSearch" placeholder="Search by username or email..." oninput="filterAdminUsers()"/>
+        <div class="admin-table-wrap">
+            <table class="rt">
+                <thead><tr>
+                    <th>Username</th><th>Full Name</th><th>Email</th><th>Role</th><th>Registered</th>
+                </tr></thead>
+                <tbody id="adminUsersBody">
+                    <tr><td colspan="5" style="padding:20px;color:var(--text-muted);text-align:center;">Loading...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- All Records note -->
+    <div class="card">
+        <div class="card-title" style="margin-bottom:4px;">All Student Records</div>
+        <div class="card-sub">View and filter all records including historical CSV data and live assessments from all teachers.</div>
+        <p style="font-size:13px;color:var(--text-muted);margin-top:10px;">
+            → Go to <span onclick="switchView('results', document.querySelector('.nav-item:nth-child(4)'))" style="color:var(--accent);cursor:pointer;font-weight:600;">Results</span> to view the full records table. As admin, you can see all records and the "Logged By" column shows which teacher submitted each assessment.
+        </p>
+    </div>
+</div>
+
+<!-- ── Knowledge Base ── -->
+<div class="view" id="view-knowledge">
+    <div class="page-header">
+        <div class="breadcrumb">System</div>
+        <h2>Knowledge Base</h2>
+        <p>This explains how the system decides what reading level a student should be at, based on the Phil-IRI 2018 standards from the DepEd.</p>
+    </div>
+    <div class="rule-card">
+        <div class="rule-header"><div><div class="rule-id">RULE 1</div><div class="rule-name">Independent Level</div></div><span class="rule-competency">Reading Level</span></div>
+        <div class="rule-body">A student is at <strong>Independent Level</strong> when they can read and understand material on their own without teacher help.<br/><br/><strong>This happens when:</strong><br/>• Word Recognition is 97% or higher<br/>• AND Comprehension is 80% or higher<br/><br/><strong>What to do:</strong> Give them enrichment activities and let them read independently.</div>
+    </div>
+    <div class="rule-card">
+        <div class="rule-header"><div><div class="rule-id">RULE 2</div><div class="rule-name">Instructional Level</div></div><span class="rule-competency">Reading Level</span></div>
+        <div class="rule-body">A student is at <strong>Instructional Level</strong> when they can read with some teacher guidance.<br/><br/><strong>This happens when:</strong><br/>• Word Recognition is between 90–97%<br/>• AND Comprehension is between 60–80%<br/><br/><strong>What to do:</strong> Use guided instructional reading with teacher support.</div>
+    </div>
+    <div class="rule-card">
+        <div class="rule-header"><div><div class="rule-id">RULE 3</div><div class="rule-name">Frustration Level</div></div><span class="rule-competency">Reading Level</span></div>
+        <div class="rule-body">A student is at <strong>Frustration Level</strong> when the material is too difficult.<br/><br/><strong>This happens when:</strong><br/>• Word Recognition is below 90%<br/>• OR Comprehension is below 60%<br/><br/><strong>What to do:</strong> Use easier material and provide intensive support.</div>
+    </div>
+    <div class="rule-card">
+        <div class="rule-header"><div><div class="rule-id">RULE 4</div><div class="rule-name">Word Tracking Issue</div></div><span class="rule-competency">Oral Reading</span></div>
+        <div class="rule-body">When a student skips too many words while reading out loud (more than 3 times), they're having trouble following the lines.<br/><br/><strong>What to do:</strong> Have them use their finger or a line tracker while reading.</div>
+    </div>
+    <div class="rule-card">
+        <div class="rule-header"><div><div class="rule-id">RULE 5</div><div class="rule-name">Fluency Below Grade Level</div></div><span class="rule-competency">Fluency</span></div>
+        <div class="rule-body">If a student's reading speed is below 80 words per minute, they're reading slower than expected.<br/><br/><strong>What to do:</strong> Use timed reading exercises and repeated reading practice.</div>
+    </div>
+    <div class="rule-card">
+        <div class="rule-header"><div><div class="rule-id">RULE 6</div><div class="rule-name">Screening Test Results</div></div><span class="rule-competency">Screening</span></div>
+        <div class="rule-body"><strong>Score 14 or higher:</strong> Student passed screening. No need for detailed assessment.<br/><strong>Score below 14:</strong> Student needs a full detailed assessment (Individual Inventory).</div>
+    </div>
+</div>
+
+</main>
+</div>
+<script src="script.js"></script>
+</body>
+</html>
