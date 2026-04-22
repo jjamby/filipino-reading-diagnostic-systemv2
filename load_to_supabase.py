@@ -1,65 +1,77 @@
-import csv
-import argparse
-import sys
-import os
+"""
+load_historical_data.py
+Loads reading_diagnostics_seed.csv into Supabase as historical records.
 
-sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from engine.db import get_client  # reuse your existing db.py
+Requirements:
+    pip install supabase pandas
+
+Usage:
+    Set your SUPABASE_URL and SUPABASE_KEY below, then run:
+    python load_historical_data.py
+"""
+
+import json
+import pandas as pd
+from db import get_client
+
+# ── CONFIG ────────────────────────────────────────────────────────────────────
+CSV_PATH   = "reading_diagnostics_seed.csv"
+BATCH_SIZE = 50
+# ─────────────────────────────────────────────────────────────────────────────
 
 
-def load_results(input_path: str):
-    supabase = get_client()
+def load_csv(path: str) -> list[dict]:
+    df = pd.read_csv(path)
 
-    with open(input_path, newline="", encoding="utf-8") as f:
-        reader = csv.DictReader(f)
-        rows = list(reader)
+    # Rename source_label_mapped → reading_level if CSV still has old name
+    if "source_label_mapped" in df.columns and "reading_level" not in df.columns:
+        df.rename(columns={"source_label_mapped": "reading_level"}, inplace=True)
 
+    # Parse miscue_types from JSON string → dict (Supabase expects a dict for jsonb)
+    df["miscue_types"] = df["miscue_types"].apply(json.loads)
+
+    # Tag every row as historical
+    df["is_historical"] = True
+
+    # Drop columns not in reading_diagnostics schema
+    drop_cols = [c for c in ["school", "teacher_pre_label", "teacher_post_label",
+                              "score_type", "source_label_mapped"] if c in df.columns]
+    df.drop(columns=drop_cols, inplace=True)
+
+    return df.to_dict(orient="records")
+
+
+def insert_batches(rows: list[dict]) -> None:
+    client = get_client()
+    total   = len(rows)
     success = 0
-    errors = 0
+    errors  = []
 
-    for row in rows:
+    for start in range(0, total, BATCH_SIZE):
+        batch = rows[start : start + BATCH_SIZE]
         try:
-            record = {
-                "student_info": {
-                    "student_id": row["student_id"],
-                    "section": row["section"],
-                    "school": row.get("school", "Luzon NHS"),
-                    "grade": 8,
-                },
-                "scores": {
-                    "gst_score": int(row["gst_score"]),
-                    "word_reading_pct": float(row["word_reading_pct"]),
-                    "comprehension_pct": float(row["comprehension_pct"]),
-                    "gst_needs_testing": row["gst_needs_testing"] == "True",
-                },
-                "diagnosis": row["engine_reading_level"],
-                "skill_gaps": [
-                    {
-                        "skill": s.split(" (")[0],
-                        "percentage": s.split("(")[1].replace("%)", ""),
-                    }
-                    for s in row["skill_gaps"].split("; ")
-                    if row["skill_gaps"] != "None" and s
-                ],
-                "recommended_actions": [row["gst_message"]],
-            }
-
-            supabase.table("reading_diagnostics").insert(record).execute()
-            success += 1
-
+            client.table("reading_diagnostics").insert(batch).execute()
+            success += len(batch)
+            print(f"  Inserted rows {start + 1}–{start + len(batch)} of {total}")
         except Exception as e:
-            errors += 1
-            print(f"Error on {row.get('student_id', '?')}: {e}")
+            print(f"  ERROR on batch {start}–{start + len(batch)}: {e}")
+            errors.append((start, str(e)))
 
-    print("\n" + "=" * 50)
-    print("  Supabase Load Complete")
-    print("=" * 50)
-    print("  Successfully inserted : {}".format(success))
-    print("  Errors                : {}".format(errors))
+    print(f"\nDone. {success}/{total} rows inserted.")
+    if errors:
+        print(f"{len(errors)} batch(es) failed:")
+        for start, msg in errors:
+            print(f"  Batch starting at row {start}: {msg}")
+
+
+def main():
+    print("Connecting to Supabase via db.py...")
+    print(f"Loading CSV: {CSV_PATH}")
+    rows = load_csv(CSV_PATH)
+    print(f"  {len(rows)} rows ready.")
+    print("Inserting historical records...")
+    insert_batches(rows)
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--input", required=True, help="Path to results CSV")
-    args = parser.parse_args()
-    load_results(args.input)
+    main()

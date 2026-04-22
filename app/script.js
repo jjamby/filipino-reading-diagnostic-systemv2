@@ -157,6 +157,19 @@ function buildAssessmentData() {
     const readingModeOral = document.getElementById('readingModeOral');
     const sectionEl       = document.getElementById('section');
 
+    const miscueFields = [
+        'miscueSub', 'miscueOmission', 'miscueInsertion', 'miscueRepetition',
+        'miscueSelfcorr', 'miscueMispronunciation', 'miscueTransposition', 'miscueReversal'
+    ];
+    const miscueDbFields = [
+        'miscue_substitutions', 'miscue_omissions', 'miscue_insertions', 'miscue_repetitions',
+        'miscue_self_corrections', 'miscue_mispronunciations', 'miscue_transpositions', 'miscue_reversals'
+    ];
+    const miscueData = {};
+    miscueFields.forEach((field, i) => {
+        miscueData[miscueDbFields[i]] = getCappedValue(field);
+    });
+
     return {
         student_name:      `${lastName}, ${firstName}`,
         section:           sectionEl?.value || '',
@@ -166,7 +179,8 @@ function buildAssessmentData() {
         reading_type:      (readingModeOral?.checked) ? 'Oral' : 'Silent',
         reading_behaviors: behaviors,
         speed_wpm:         getCappedValue('fluencyScore'),
-        teacher_comments:  document.getElementById('teacher_comments')?.value || ''
+        teacher_comments:  document.getElementById('teacher_comments')?.value || '',
+        ...miscueData
     };
 }
 
@@ -241,6 +255,12 @@ function updateResult() {
 
 // ── 4b. Save Result ───────────────────────────────────────────────────────────
 function saveResult() {
+    const validation = validateAllNumberInputs();
+    if (validation.hasError) {
+        alert('Please fix the following errors before saving:\n\n• ' + validation.errorMessages.join('\n• '));
+        return;
+    }
+
     const data = buildAssessmentData();
 
     // Basic guard: require a student name before saving
@@ -258,10 +278,7 @@ function saveResult() {
         headers: authHeaders(),
         body: JSON.stringify(data)
     })
-    .then(res => {
-        if (!res.ok) throw new Error(`Server responded with ${res.status}`);
-        return res.json();
-    })
+    .then(res => res.ok ? res.json() : res.json().then(err => { throw new Error(err.error || `Server ${res.status}`); }))
     .then(resp => {
         if (resp.success) {
             showSaveConfirmation(data.student_name, resp.diagnosis);
@@ -358,11 +375,17 @@ const updateBar = (id, barVal) => {
 
 function renderDashChart(ind, ins, fru) {
     const ctx = document.getElementById('dashChart');
-    if (!ctx || typeof Chart === 'undefined') return;
+    const legendWrap = document.getElementById('dashThresholdLegend');
+    console.log('renderDashChart called:', ind, ins, fru, 'ctx:', ctx, 'Chart:', typeof Chart);
+    if (!ctx || typeof Chart === 'undefined') {
+        console.error('Chart.js not loaded or canvas missing');
+        return;
+    }
     if (dashChart) dashChart.destroy();
 
-    const total      = ind + ins + fru;
+    const total = ind + ins + fru;
     const passingPct = total > 0 ? Math.round(((ind + ins) / total) * 100) : 0;
+    const thresholdPct = 50;
 
     dashChart = new Chart(ctx, {
         type: 'doughnut',
@@ -375,15 +398,16 @@ function renderDashChart(ind, ins, fru) {
             }]
         },
         options: {
-            cutout: '75%',
+            cutout: '85%',
             maintainAspectRatio: false,
+            rotation: -90,
             plugins: {
                 legend: { display: false },
                 tooltip: {
                     callbacks: {
                         label: function(context) {
-                            const val  = context.raw;
-                            const pct  = total > 0 ? Math.round((val / total) * 100) : 0;
+                            const val = context.raw;
+                            const pct = total > 0 ? Math.round((val / total) * 100) : 0;
                             return ` ${context.label}: ${val} (${pct}%)`;
                         }
                     }
@@ -392,23 +416,75 @@ function renderDashChart(ind, ins, fru) {
         },
         plugins: [{
             id: 'centerText',
-            beforeDraw: (chart) => {
-                const { width, height, ctx } = chart;
-                ctx.restore();
-                ctx.font = "bold 22px 'Playfair Display'";
-                ctx.textBaseline = "middle";
-                ctx.fillStyle = "#e8c97a";
-                const text    = passingPct + "%";
-                ctx.fillText(text, Math.round((width - ctx.measureText(text).width) / 2), height / 2 - 5);
-
-                ctx.font      = "500 10px 'DM Sans'";
-                ctx.fillStyle = "#7a8099";
-                const subText = "PASSING";
-                ctx.fillText(subText, Math.round((width - ctx.measureText(subText).width) / 2), height / 2 + 15);
+            afterDatasetsDraw: (chart) => {
+                const chartArea = chart.chartArea;
+                if (!chartArea) return;
+                
+                const centerX = (chartArea.left + chartArea.right) / 2;
+                const centerY = (chartArea.top + chartArea.bottom) / 2;
+                
+                const ctx = chart.ctx;
                 ctx.save();
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                
+                // Main percentage - larger and darker
+                ctx.font = "bold 28px 'Playfair Display'";
+                ctx.fillStyle = "#1e293b";
+                ctx.fillText(passingPct + "%", centerX, centerY - 16);
+
+                // PASSING label
+                ctx.font = "600 10px 'DM Sans'";
+                ctx.fillStyle = "#059669";
+                ctx.fillText("PASSING", centerX, centerY + 6);
+
+                // Requirements - smaller but dark enough to read
+                ctx.font = "500 7px 'DM Sans'";
+                ctx.fillStyle = "#475569";
+                ctx.fillText("GST≥14  Word≥90%  Comp≥59%", centerX, centerY + 20);
+                ctx.restore();
+            }
+        }, {
+            id: 'thresholdLine',
+            afterDatasetsDraw: (chart) => {
+                const chartArea = chart.chartArea;
+                if (!chartArea) return;
+                
+                const cx = (chartArea.left + chartArea.right) / 2;
+                const cy = (chartArea.top + chartArea.bottom) / 2;
+                const radius = Math.min(chartArea.right - chartArea.left, chartArea.bottom - chartArea.top) / 2;
+                const cutout = 0.85;
+                const outerRadius = radius;
+                const innerRadius = radius * cutout;
+
+                const thresholdAngle = -Math.PI / 2 + (thresholdPct / 100) * 2 * Math.PI;
+
+                const x1 = cx + Math.cos(thresholdAngle) * innerRadius;
+                const y1 = cy + Math.sin(thresholdAngle) * innerRadius;
+                const x2 = cx + Math.cos(thresholdAngle) * outerRadius;
+                const y2 = cy + Math.sin(thresholdAngle) * outerRadius;
+                
+                const ctx = chart.ctx;
+                ctx.save();
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.strokeStyle = '#e87a7a';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.restore();
             }
         }]
     });
+
+    if (legendWrap) {
+        legendWrap.innerHTML = `
+            <div style="display:flex;justify-content:center;gap:12px;font-size:9px;margin-top:4px;">
+                <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#7ae8b0;margin-right:3px;"></span>Independent</span>
+                <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#7ab8e8;margin-right:3px;"></span>Instructional</span>
+                <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#e87a7a;margin-right:3px;"></span>Frustration</span>
+            </div>`;
+    }
 }
 
 function filterDashboard() { loadDashboard(); }
@@ -444,6 +520,7 @@ function loadResults() {
     fetch(API_BASE + '/results', { headers: authHeaders() })
     .then(res => res.json())
     .then(data => {
+        console.log('Results API response:', data);
         allResultsData = data.results || [];
         isAdminView = !!(allResultsData[0]?.logged_by);
         applyResultsFilters();
@@ -508,14 +585,67 @@ function buildDetailPanel(r) {
     const explanation = Array.isArray(r.explanation)  ? r.explanation  : [];
     const comments    = r.teacher_comments && r.teacher_comments.trim() !== "" ? r.teacher_comments : "No observations recorded.";
 
+    const miscueFields = ['miscue_substitutions', 'miscue_omissions', 'miscue_insertions', 'miscue_repetitions', 'miscue_self_corrections', 'miscue_mispronunciations', 'miscue_transpositions', 'miscue_reversals'];
+    const miscueLabels = ['Substitutions', 'Omissions', 'Insertions', 'Repetitions', 'Self-Corrections', 'Mispronunciations', 'Transpositions', 'Reversals'];
+    const miscueData = miscueFields.map((f, i) => {
+        const val = parseInt(r[f]) || 0;
+        return { label: miscueLabels[i], value: val };
+    });
+    const hasMiscueData = miscueData.some(m => m.value > 0);
+
+    const behaviorsRaw = r.reading_behaviors;
+    let behaviors = [];
+    if (Array.isArray(behaviorsRaw)) {
+        behaviors = behaviorsRaw;
+    } else if (behaviorsRaw && typeof behaviorsRaw === 'string' && behaviorsRaw.trim() !== '') {
+        try {
+            behaviors = JSON.parse(behaviorsRaw);
+        } catch (e) {
+            behaviors = behaviorsRaw.split(',').map(s => s.trim()).filter(s => s);
+        }
+    }
+    const behaviorLabels = {
+        'word_by_word': 'Word-by-Word Reading',
+        'finger_pointing': 'Finger-Pointing/Tracking',
+        'monotonous': 'Monotonous Tone',
+        'disregards_punctuation': 'Disregards Punctuation',
+        'inaudible': 'Voice Hardly Audible',
+        'tension': 'Tension/Anxiety',
+        'repetition': 'Excessive Repetition',
+        'self_correction': 'Self-Corrections'
+    };
+
+    // Main scores from saved data
+    const mainScores = [
+        { label: 'GST', value: r.gst_score || 0, max: 20 },
+        { label: 'Word Rec', value: r.word_reading_pct || 0, max: 100, unit: '%' },
+        { label: 'Comprehension', value: r.comprehension_pct || 0, max: 100, unit: '%' },
+        { label: 'WPM', value: r.speed_wpm || 0, max: null }
+    ];
+
     return `
     <div class="detail-panel">
         <div class="detail-grid">
             <div class="detail-section">
-                <div class="detail-title">Priority: ${r.reading_level === 'Frustration' ? '🔴 HIGH' : '🟢 LOW'}</div>
-                <div class="detail-row"><span>WPM</span><strong>${r.speed_wpm || 0}</strong></div>
-                <div class="detail-row"><span>GST</span><strong>${r.gst_score || 0}/20</strong></div>
+                <div class="detail-title">📊 Assessment Scores</div>
+                <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;font-size:12px;">
+                    ${mainScores.map(s => `<div style="display:flex;justify-content:space-between;padding:4px 8px;background:var(--surface2);border-radius:4px;"><span>${s.label}</span><strong>${s.value}${s.unit || (s.max ? '/' + s.max : '')}</strong></div>`).join('')}
+                </div>
             </div>
+            ${hasMiscueData ? `
+            <div class="detail-section">
+                <div class="detail-title">📝 Miscue Analysis</div>
+                <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;font-size:12px;">
+                    ${miscueData.map(m => `<div style="display:flex;justify-content:space-between;padding:4px 8px;background:var(--surface2);border-radius:4px;"><span>${m.label}</span><strong>${m.value}</strong></div>`).join('')}
+                </div>
+            </div>` : ''}
+            ${behaviors.length > 0 ? `
+            <div class="detail-section">
+                <div class="detail-title">📋 Reading Behaviors</div>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px;">
+                    ${behaviors.map(b => `<span style="padding:4px 10px;background:rgba(122,184,232,0.15);border:1px solid rgba(122,184,232,0.3);border-radius:12px;color:var(--accent2);">${behaviorLabels[b] || b}</span>`).join('')}
+                </div>
+            </div>` : ''}
             <div class="detail-section" style="grid-column: span 2;">
                 <div class="detail-title">Observations</div>
                 <p style="font-size:12.5px; color:var(--text-muted); white-space: pre-wrap;">${comments}</p>
@@ -558,16 +688,108 @@ function clearForm() {
 }
 
 function enforceStrictLimits() {
-    document.querySelectorAll('input[type="number"]').forEach(input => {
+    const numberInputs = document.querySelectorAll('input[type="number"]');
+    numberInputs.forEach(input => {
         input.addEventListener('input', function() {
             const max = parseInt(this.getAttribute('max'));
             const min = parseInt(this.getAttribute('min')) || 0;
-            let val   = parseInt(this.value);
-
-            if (this.value !== "" && !isNaN(max) && val > max) this.value = max;
-            if (this.value !== "" && val < min) this.value = min;
+            
+            let val = this.value;
+            
+            if (val === '' || val === '-') {
+                clearInputError(this);
+                return;
+            }
+            
+            if (!/^-?\d+$/.test(val)) {
+                showInputError(this, 'Numbers only');
+                this.value = this.value.replace(/[^\d-]/g, '');
+                return;
+            }
+            
+            let numVal = parseInt(val);
+            
+            if (isNaN(numVal)) {
+                showInputError(this, 'Invalid number');
+                return;
+            }
+            
+            if (!isNaN(max) && numVal > max) {
+                this.value = max;
+                showInputError(this, `Max: ${max}`);
+                setTimeout(() => clearInputError(this), 1500);
+                return;
+            }
+            
+            if (numVal < min) {
+                this.value = min;
+                showInputError(this, `Min: ${min}`);
+                setTimeout(() => clearInputError(this), 1500);
+                return;
+            }
+            
+            clearInputError(this);
+        });
+        
+        input.addEventListener('blur', function() {
+            if (this.value === '' || this.value === '-') {
+                const min = parseInt(this.getAttribute('min')) || 0;
+                this.value = min;
+            }
+            clearInputError(this);
         });
     });
+}
+
+function showInputError(input, message) {
+    clearInputError(input);
+    input.style.borderColor = 'var(--red)';
+    input.style.backgroundColor = 'rgba(232,122,122,0.1)';
+    
+    let errorEl = input.parentElement.querySelector('.input-error-msg');
+    if (!errorEl) {
+        errorEl = document.createElement('div');
+        errorEl.className = 'input-error-msg';
+        errorEl.style.cssText = 'font-size:10px;color:var(--red);margin-top:2px;';
+        input.parentElement.appendChild(errorEl);
+    }
+    errorEl.textContent = message;
+}
+
+function clearInputError(input) {
+    input.style.borderColor = '';
+    input.style.backgroundColor = '';
+    const errorEl = input.parentElement?.querySelector('.input-error-msg');
+    if (errorEl) errorEl.remove();
+}
+
+function validateAllNumberInputs() {
+    const numberInputs = document.querySelectorAll('input[type="number"]');
+    let hasError = false;
+    let errorMessages = [];
+    
+    numberInputs.forEach(input => {
+        const max = parseInt(input.getAttribute('max'));
+        const min = parseInt(input.getAttribute('min')) || 0;
+        const val = parseInt(input.value);
+        const label = input.id || input.closest('.score-item')?.querySelector('label')?.textContent || 'Field';
+        
+        if (isNaN(val)) {
+            hasError = true;
+            showInputError(input, 'Required');
+            errorMessages.push(`${label}: Invalid value`);
+        } else if (val > max) {
+            hasError = true;
+            showInputError(input, `Max: ${max}`);
+            errorMessages.push(`${label}: Exceeds max (${max})`);
+        } else if (val < min) {
+            hasError = true;
+            showInputError(input, `Min: ${min}`);
+            errorMessages.push(`${label}: Below min (${min})`);
+        }
+    });
+    
+    return { hasError, errorMessages };
 }
 
 function showSaveConfirmation(name, diag) {
@@ -725,8 +947,28 @@ function renderSectionProfile(d) {
     const content = document.getElementById('sectionProfileContent');
     const dist    = d.distribution || {};
     const total   = d.total || 0;
+    const miscueTotals = d.miscue_totals || {};
+    const behaviorCounts = d.behavior_counts || {};
 
     const getPct = (val) => total > 0 ? Math.round((val / total) * 100) : 0;
+
+    const miscueLabels = ['Substitutions', 'Omissions', 'Insertions', 'Repetitions', 'Self-Corrections', 'Mispronunciations', 'Transpositions', 'Reversals'];
+    const miscueKeys = ['substitutions', 'omissions', 'insertions', 'repetitions', 'self_corrections', 'mispronunciations', 'transpositions', 'reversals'];
+    const hasMiscue = miscueKeys.some(k => (miscueTotals[k] || 0) > 0);
+
+    const behaviorLabels = {
+        'word_by_word': 'Word-by-Word',
+        'finger_pointing': 'Finger-Pointing',
+        'monotonous': 'Monotonous',
+        'disregards_punctuation': 'Disregards Punct.',
+        'inaudible': 'Inaudible',
+        'tension': 'Tension',
+        'repetition': 'Excess Repetition',
+        'self_correction': 'Self-Corrections'
+    };
+    const behaviorCountsVal = behaviorCounts || {};
+    const behaviorKeys = Object.keys(behaviorLabels);
+    const hasAnyBehavior = behaviorKeys.some(k => (behaviorCountsVal[k] || 0) > 0);
 
     content.innerHTML = `
         <div class="sp-stats">
@@ -750,6 +992,29 @@ function renderSectionProfile(d) {
                 <div class="sp-sub">${getPct(dist.Frustration)}% of class</div>
             </div>
         </div>
+        ${hasMiscue ? `
+        <div class="sp-module" style="margin-top:20px; border-left: 5px solid #e8c97a;">
+            <div class="sp-module-title">📝 Class Miscue Analysis</div>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px;">
+                ${miscueKeys.map((key, i) => `
+                    <div style="background:var(--surface2);padding:8px 12px;border-radius:6px;text-align:center;">
+                        <div style="font-size:11px;color:var(--text-muted);">${miscueLabels[i]}</div>
+                        <div style="font-size:16px;font-weight:600;color:var(--accent);">${miscueTotals[key] || 0}</div>
+                    </div>
+                `).join('')}
+            </div>
+        </div>` : ''}
+        ${hasAnyBehavior ? `
+        <div class="sp-module" style="margin-top:20px; border-left: 5px solid #7ab8e8;">
+            <div class="sp-module-title">📋 Common Reading Behaviors</div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">
+                ${behaviorKeys.filter(k => (behaviorCountsVal[k] || 0) > 0).map(key => `
+                    <div style="background:rgba(122,184,232,0.12);padding:6px 14px;border-radius:16px;font-size:12px;color:var(--accent2);border:1px solid rgba(122,184,232,0.25);">
+                        ${behaviorLabels[key]}: <strong>${behaviorCountsVal[key]}</strong>
+                    </div>
+                `).join('')}
+            </div>
+        </div>` : ''}
         <div class="sp-module" style="margin-top:20px; border-left: 5px solid var(--accent);">
             <div class="sp-module-title">📋 ${d.summary_title || 'Class Recommendation'}</div>
             <ul class="sp-reco-list">

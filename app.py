@@ -138,10 +138,10 @@ def get_unified_data(section=None):
             record["source"] = (
                 "engine-diagnosed" if not record.get("is_historical") else "historical"
             )
-            if sid in unified:
-                unified[sid].update(record)
-            else:
-                unified[sid] = record
+            # Use a unique key with created_at to avoid deduplication
+            created = record.get("created_at", "")
+            unique_key = f"{sid}_{created}" if created else f"{sid}_{id(record)}"
+            unified[unique_key] = record
     except Exception as e:
         print(f"WARNING: Supabase query failed in get_unified_data(): {e}")
         print("Returning CSV data only (Supabase unavailable or query error)")
@@ -369,10 +369,10 @@ def assess():
                 "gst_score": int(data.get("gst_score", 0)),
                 "speed_wpm": int(data.get("speed_wpm", 0)),
                 "reading_level": diagnosis["reading_level"],
-                "action_plan": json.dumps(diagnosis.get("all_recommendations", [])),
-                "explanation": json.dumps(diagnosis.get("explanation", [])),
+                "action_plan": list(diagnosis.get("all_recommendations", [])),
+                "explanation": list(diagnosis.get("explanation", [])),
                 "teacher_comments": data.get("teacher_comments"),
-                "reading_behaviors": data.get("reading_behaviors") or [],
+                "reading_behaviors": list(data.get("reading_behaviors") or []),
                 "logged_by_user_id": str(user.get("sub")),
                 "logged_by_username": user.get("username"),
                 "is_historical": False,
@@ -386,7 +386,8 @@ def assess():
 
         print(f"Save Error: {e}")
         print(traceback.format_exc())
-        return jsonify({"success": False, "error": str(e)}), 400
+        error_msg = str(e)
+        return jsonify({"success": False, "error": error_msg}), 400
 
 
 @app.route("/api/results", methods=["GET"])
@@ -397,103 +398,137 @@ def get_results():
     user = request.current_user
     is_admin = user.get("role") == "admin"
 
-    unified = get_unified_data(section)
+    try:
+        unified = get_unified_data(section)
+    except Exception as e:
+        import traceback
+        print(f"Error in get_results get_unified_data: {e}")
+        print(traceback.format_exc())
+        unified = {}
     if not unified:
         return jsonify({"results": [], "summary": {}})
 
-    df = pd.DataFrame(unified)
+    try:
+        df = pd.DataFrame(unified)
+    except Exception as e:
+        import traceback
+        print(f"Error creating DataFrame: {e}")
+        print(traceback.format_exc())
+        return jsonify({"results": [], "summary": {}})
+
     results = []
-
     for _, row in df.iterrows():
-        src = str(row.get("source", "historical"))
+        try:
+            src = str(row.get("source", "historical"))
 
-        # 1. Filter by source (if user clicked 'Live' or 'Historical' filter)
-        if source and src != source:
-            continue
-
-        # 2. Permission check: Teachers only see their own live assessments
-        if not is_admin and src == "engine-diagnosed":
-            row_user_id = row.get("logged_by_user_id")
-            if str(row_user_id) != str(user.get("sub")):
+            if source and src != source:
                 continue
 
-        # 3. Basic score extraction
-        word_pct = float(row.get("word_reading_pct", 0) or 0)
-        comp_pct = float(row.get("comprehension_pct", 0) or 0)
-        gst = int(row.get("gst_score", 0) or 0)
-        level = map_level(row.get("reading_level")) or "Unknown"
-        r_type = str(row.get("reading_type", "Oral"))
+            if not is_admin and src == "engine-diagnosed":
+                row_user_id = row.get("logged_by_user_id")
+                if str(row_user_id) != str(user.get("sub")):
+                    continue
 
-        # 4. Generate dynamic explanation if none exists in DB
-        # Calling with exactly 4 arguments to match the Engine signature
-        engine_explanation = inference.generate_explanation(
-            {"reading_level": level}, round(word_pct, 1), round(comp_pct, 1), r_type
-        )
-
-        # 5. Determine which explanation to show (DB vs Engine)
-        # Check 'explanation' column and 'diagnosis_details' column
-        raw_details = row.get("explanation") or row.get("diagnosis_details")
-        explanation_to_show = engine_explanation
-
-        if raw_details:
-            if isinstance(raw_details, str) and raw_details.strip():
+            def safe_int(val, default=0):
+                if val is None or pd.isna(val):
+                    return default
                 try:
-                    explanation_to_show = json.loads(raw_details)
-                except Exception:
-                    explanation_to_show = [raw_details]  # Fallback if not valid JSON
-            elif isinstance(raw_details, list):
-                explanation_to_show = raw_details
+                    return int(float(val))
+                except (ValueError, TypeError):
+                    return default
 
-        # 6. Parse Action Plan (Recommendations)
-        action_plan_raw = row.get("action_plan")
-        action_plan_parsed = []
-        if action_plan_raw:
-            if isinstance(action_plan_raw, str):
+            def safe_float(val, default=0.0):
+                if val is None or pd.isna(val):
+                    return default
                 try:
-                    action_plan_parsed = json.loads(action_plan_raw)
-                except Exception:
-                    action_plan_parsed = [action_plan_raw]
-            elif isinstance(action_plan_raw, list):
-                action_plan_parsed = action_plan_raw
+                    return float(val)
+                except (ValueError, TypeError):
+                    return default
 
-        # 7. Safe name extraction
-        def _safe_name(row):
-            for key in ("student_name", "student_id"):
-                val = row.get(key)
-                if (
-                    val
-                    and not (isinstance(val, float) and math.isnan(val))
-                    and str(val).strip().lower() not in ("nan", "none", "")
-                ):
-                    return str(val).strip()
-            return "Unknown"
+            word_pct = safe_float(row.get("word_reading_pct"), 0)
+            comp_pct = safe_float(row.get("comprehension_pct"), 0)
+            gst = safe_int(row.get("gst_score"), 0)
+            level = map_level(row.get("reading_level")) or "Unknown"
+            r_type = str(row.get("reading_type", "Oral"))
 
-        # 8. Construct the final record
-        record = {
-            "student_id": _safe_name(row),
-            "section": str(row.get("section", "Unknown")),
-            "gst_score": gst,
-            "word_reading_pct": round(word_pct, 1),
-            "comprehension_pct": round(comp_pct, 1),
-            "reading_level": level,
-            "reading_type": r_type if r_type else "—",
-            "teacher_comments": row.get(
-                "teacher_comments", "No observations recorded."
-            ),
-            "speed_wpm": int(row.get("speed_wpm", 0) or 0),
-            "engine_recommendation": str(row.get("engine_recommendation", "")),
-            "action_plan": action_plan_parsed,
-            "explanation": explanation_to_show,
-            "source": src,
-            "created_at": str(row.get("created_at", "")),
-        }
+            engine_explanation = inference.generate_explanation(
+                {"reading_level": level}, round(word_pct, 1), round(comp_pct, 1), r_type
+            )
 
-        if is_admin:
-            record["logged_by"] = str(row.get("logged_by_username", "—") or "—")
+            raw_details = row.get("explanation") or row.get("diagnosis_details")
+            explanation_to_show = engine_explanation
 
-        results.append(record)
+            if raw_details:
+                if isinstance(raw_details, str) and raw_details.strip():
+                    try:
+                        explanation_to_show = json.loads(raw_details)
+                    except Exception:
+                        explanation_to_show = [raw_details]
+                elif isinstance(raw_details, list):
+                    explanation_to_show = raw_details
 
-    # 8. Calculate Summary Stats for the Chips at the top
+            action_plan_raw = row.get("action_plan")
+            action_plan_parsed = []
+            if action_plan_raw:
+                if isinstance(action_plan_raw, str):
+                    try:
+                        action_plan_parsed = json.loads(action_plan_raw)
+                    except Exception:
+                        action_plan_parsed = [action_plan_raw]
+                elif isinstance(action_plan_raw, list):
+                    action_plan_parsed = action_plan_raw
+
+            def _safe_name(r):
+                for key in ("student_name", "student_id"):
+                    val = r.get(key)
+                    if (
+                        val
+                        and not (isinstance(val, float) and math.isnan(val))
+                        and str(val).strip().lower() not in ("nan", "none", "")
+                    ):
+                        return str(val).strip()
+                return "Unknown"
+
+            record = {
+                "student_id": _safe_name(row),
+                "section": str(row.get("section", "Unknown")),
+                "gst_score": gst,
+                "vocab_score": safe_int(row.get("vocab_score")),
+                "literal_score": safe_int(row.get("literal_score")),
+                "infer_score": safe_int(row.get("infer_score")),
+                "main_idea_score": safe_int(row.get("main_idea_score")),
+                "word_reading_pct": round(word_pct, 1),
+                "comprehension_pct": round(comp_pct, 1),
+                "reading_level": level,
+                "reading_type": r_type if r_type else "—",
+                "teacher_comments": row.get(
+                    "teacher_comments", "No observations recorded."
+                ),
+                "speed_wpm": safe_int(row.get("speed_wpm")),
+                "engine_recommendation": str(row.get("engine_recommendation", "")),
+                "action_plan": action_plan_parsed,
+                "explanation": explanation_to_show,
+                "source": src,
+                "created_at": str(row.get("created_at", "")),
+                "miscue_substitutions": safe_int(row.get("miscue_substitutions")),
+                "miscue_omissions": safe_int(row.get("miscue_omissions")),
+                "miscue_insertions": safe_int(row.get("miscue_insertions")),
+                "miscue_repetitions": safe_int(row.get("miscue_repetitions")),
+                "miscue_self_corrections": safe_int(row.get("miscue_self_corrections")),
+                "miscue_mispronunciations": safe_int(row.get("miscue_mispronunciations")),
+                "miscue_transpositions": safe_int(row.get("miscue_transpositions")),
+                "miscue_reversals": safe_int(row.get("miscue_reversals")),
+                "reading_behaviors": row.get("reading_behaviors", []),
+            }
+
+            if is_admin:
+                record["logged_by"] = str(row.get("logged_by_username", "—") or "—")
+
+            results.append(record)
+        except Exception as e:
+            print(f"Error processing row: {e}")
+            continue
+
     df2 = pd.DataFrame(results) if results else pd.DataFrame()
     summary = {}
     if not df2.empty:
@@ -512,6 +547,7 @@ def get_results():
             "results": [clean_record(r) for r in results],
             "summary": summary,
             "is_admin": is_admin,
+            "debug_count": len(results),
         }
     )
 
@@ -527,7 +563,11 @@ def dashboard():
 
     # If a teacher is logged in, they should only see their own "Recent" students
     # If Admin is logged in, they see all "Recent" students
-    unified = get_unified_data(section)
+    try:
+        unified = get_unified_data(section)
+    except Exception as e:
+        print(f"Error in get_unified_data: {e}")
+        unified = {}
 
     validation = get_cached_validation()
 
@@ -552,12 +592,16 @@ def section_profile():
     section = request.args.get("section")
     unified = get_unified_data(section)
     if not unified:
-        return jsonify({"error": "No data"}), 404
+        return jsonify({"error": "No data for this section. Please select a valid section with existing records."}), 404
 
     df = pd.DataFrame(unified)
+    if df.empty:
+        return jsonify({"error": "No records found for this section."}), 404
+        
     total = len(df)
 
     # 1. Calculate the Distribution
+    df["reading_level"] = df["reading_level"].fillna("Unknown")
     df["level_m"] = df["reading_level"].apply(map_level)
     counts = df["level_m"].value_counts()
 
@@ -605,11 +649,31 @@ def section_profile():
                 "Instructional": ins_count,
                 "Frustration": fru_count,
             },
-            "avg_word_reading": round(pd.to_numeric(df["word_reading_pct"]).mean(), 1),
+            "avg_word_reading": round(pd.to_numeric(df["word_reading_pct"], errors='coerce').mean(), 1) if len(df) > 0 else 0,
             "avg_comprehension": round(
-                pd.to_numeric(df["comprehension_pct"]).mean(), 1
-            ),
+                pd.to_numeric(df["comprehension_pct"], errors='coerce').mean(), 1
+            ) if len(df) > 0 else 0,
             "collective_recommendations": recos,
+            "miscue_totals": {
+                "substitutions": int(pd.to_numeric(df.get("miscue_substitutions", pd.Series([0])), errors='coerce').fillna(0).sum()),
+                "omissions": int(pd.to_numeric(df.get("miscue_omissions", pd.Series([0])), errors='coerce').fillna(0).sum()),
+                "insertions": int(pd.to_numeric(df.get("miscue_insertions", pd.Series([0])), errors='coerce').fillna(0).sum()),
+                "repetitions": int(pd.to_numeric(df.get("miscue_repetitions", pd.Series([0])), errors='coerce').fillna(0).sum()),
+                "self_corrections": int(pd.to_numeric(df.get("miscue_self_corrections", pd.Series([0])), errors='coerce').fillna(0).sum()),
+                "mispronunciations": int(pd.to_numeric(df.get("miscue_mispronunciations", pd.Series([0])), errors='coerce').fillna(0).sum()),
+                "transpositions": int(pd.to_numeric(df.get("miscue_transpositions", pd.Series([0])), errors='coerce').fillna(0).sum()),
+                "reversals": int(pd.to_numeric(df.get("miscue_reversals", pd.Series([0])), errors='coerce').fillna(0).sum()),
+            },
+            "behavior_counts": {
+                "word_by_word": int(df["reading_behaviors"].apply(lambda x: "word_by_word" in str(x) if isinstance(x, (list, str)) else False).sum()) if "reading_behaviors" in df.columns else 0,
+                "finger_pointing": int(df["reading_behaviors"].apply(lambda x: "finger_pointing" in str(x) if isinstance(x, (list, str)) else False).sum()) if "reading_behaviors" in df.columns else 0,
+                "monotonous": int(df["reading_behaviors"].apply(lambda x: "monotonous" in str(x) if isinstance(x, (list, str)) else False).sum()) if "reading_behaviors" in df.columns else 0,
+                "disregards_punctuation": int(df["reading_behaviors"].apply(lambda x: "disregards_punctuation" in str(x) if isinstance(x, (list, str)) else False).sum()) if "reading_behaviors" in df.columns else 0,
+                "inaudible": int(df["reading_behaviors"].apply(lambda x: "inaudible" in str(x) if isinstance(x, (list, str)) else False).sum()) if "reading_behaviors" in df.columns else 0,
+                "tension": int(df["reading_behaviors"].apply(lambda x: "tension" in str(x) if isinstance(x, (list, str)) else False).sum()) if "reading_behaviors" in df.columns else 0,
+                "repetition": int(df["reading_behaviors"].apply(lambda x: "repetition" in str(x) if isinstance(x, (list, str)) else False).sum()) if "reading_behaviors" in df.columns else 0,
+                "self_correction": int(df["reading_behaviors"].apply(lambda x: "self_correction" in str(x) if isinstance(x, (list, str)) else False).sum()) if "reading_behaviors" in df.columns else 0,
+            },
         }
     )
 
@@ -647,4 +711,4 @@ def get_sections():
 
 
 if __name__ == "__main__":
-    app.run(debug=True, host="localhost", port=5000)
+    app.run(debug=False, host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))

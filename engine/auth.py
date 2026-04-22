@@ -32,7 +32,7 @@ def generate_token(user_id: str, role: str, username: str) -> str:
     payload = {
         "sub":      user_id,
         "role":     role,
-        "username": username,   # ← add this
+        "username": username,   
         "iat": datetime.now(timezone.utc),
         "exp": datetime.now(timezone.utc) + timedelta(hours=TOKEN_EXPIRY_HOURS)
     }

@@ -1,11 +1,4 @@
-"""
-Test cases for Phil-IRI diagnosis logic (Quick Fix)
-Tests the combined_profile configuration against actual percentages
 
-Legend:
-- ✅ PASS = Result matches expected diagnosis
-- ❌ FAIL = Result does not match expected diagnosis
-"""
 
 import sys
 import os
