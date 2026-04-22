@@ -1,5 +1,3 @@
-databaseEnabled: false
-
 services:
   - type: web
     name: filipino-reading-diagnostic
@@ -9,8 +7,5 @@ services:
     healthCheckPath: /
     envVars:
       - key: SUPABASE_URL
-        sync: false
       - key: SUPABASE_KEY
-        sync: false
       - key: SECRET_KEY
-        sync: false
