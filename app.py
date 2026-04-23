@@ -708,8 +708,5 @@ def get_sections():
     except Exception:
         pass
     return jsonify({"sections": sections})
-
-
-port=int(os.environ.get("PORT", 5000)))
 if __name__ == "__main__":
     app.run(debug=False, host="0.0.0.0", port=int(os.environ.get("PORT", 8080)))
