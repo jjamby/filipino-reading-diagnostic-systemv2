@@ -1,4 +1,4 @@
-const API_BASE = 'http://localhost:5000/api';
+const API_BASE = 'http://localhost:8080/api';
 let allResultsData = [];
 let isAdminView = false;
 let dashChart = null;
@@ -174,6 +174,10 @@ function buildAssessmentData() {
         student_name:      `${lastName}, ${firstName}`,
         section:           sectionEl?.value || '',
         gst_score:         getCappedValue('gstScore'),
+        vocab_score:      vocab,
+        literal_score:    lit,
+        infer_score:     inf,
+        main_idea_score: mainIdea,
         word_reading_pct:  parseFloat(wordPct.toFixed(2)),
         comprehension_pct: parseFloat(compPct.toFixed(2)),
         reading_type:      (readingModeOral?.checked) ? 'Oral' : 'Silent',
@@ -521,6 +525,9 @@ function loadResults() {
     .then(res => res.json())
     .then(data => {
         console.log('Results API response:', data);
+        if (data.results && data.results.length > 0) {
+            console.log('First result sample:', JSON.stringify(data.results[0], null, 2));
+        }
         allResultsData = data.results || [];
         isAdminView = !!(allResultsData[0]?.logged_by);
         applyResultsFilters();
@@ -569,7 +576,7 @@ function applyResultsFilters() {
                 <td>${r.gst_score}/20</td>
                 ${isAdmin ? `<td>${r.logged_by || '—'}</td>` : ''}
             </tr>
-            <tr id="detail-${i}" style="display:none;"><td colspan="9">${buildDetailPanel(r)}</td></tr>
+            <tr id="detail-${i}" style="display:none;"><td colspan="${isAdmin ? 10 : 9}">${buildDetailPanel(r)}</td></tr>
         `).join('');
     }
 
@@ -617,19 +624,19 @@ function buildDetailPanel(r) {
 
     // Main scores from saved data
     const mainScores = [
-        { label: 'GST', value: r.gst_score || 0, max: 20 },
+        { label: 'GST (Screening)', value: r.gst_score || 0, max: 20 },
         { label: 'Word Rec', value: r.word_reading_pct || 0, max: 100, unit: '%' },
-        { label: 'Comprehension', value: r.comprehension_pct || 0, max: 100, unit: '%' },
-        { label: 'WPM', value: r.speed_wpm || 0, max: null }
+        { label: 'Comp Score', value: r.comprehension_pct || 0, max: 100, unit: '%' },
+        { label: 'WPM (Fluency)', value: r.speed_wpm || 0, max: null }
     ];
 
     return `
     <div class="detail-panel">
         <div class="detail-grid">
-            <div class="detail-section">
+            <div class="detail-section" style="grid-column: 1 / -1;">
                 <div class="detail-title">📊 Assessment Scores</div>
-                <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;font-size:12px;">
-                    ${mainScores.map(s => `<div style="display:flex;justify-content:space-between;padding:4px 8px;background:var(--surface2);border-radius:4px;"><span>${s.label}</span><strong>${s.value}${s.unit || (s.max ? '/' + s.max : '')}</strong></div>`).join('')}
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px;font-size:12px;">
+                    ${mainScores.map(s => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:var(--surface2);border-radius:4px;gap:12px;"><span style="color:var(--text-muted);font-size:11px;white-space:nowrap;">${s.label}</span><strong style="color:var(--text);white-space:nowrap;">${s.value}${s.unit || (s.max ? ' / ' + s.max : '')}</strong></div>`).join('')}
                 </div>
             </div>
             ${hasMiscueData ? `
@@ -639,18 +646,22 @@ function buildDetailPanel(r) {
                     ${miscueData.map(m => `<div style="display:flex;justify-content:space-between;padding:4px 8px;background:var(--surface2);border-radius:4px;"><span>${m.label}</span><strong>${m.value}</strong></div>`).join('')}
                 </div>
             </div>` : ''}
-            ${behaviors.length > 0 ? `
-            <div class="detail-section">
-                <div class="detail-title">📋 Reading Behaviors</div>
-                <div style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px;">
-                    ${behaviors.map(b => `<span style="padding:4px 10px;background:rgba(122,184,232,0.15);border:1px solid rgba(122,184,232,0.3);border-radius:12px;color:var(--accent2);">${behaviorLabels[b] || b}</span>`).join('')}
-                </div>
+            ${behaviors.length > 0 || comments ? `
+            <div style="display:flex;gap:20px;">
+                ${behaviors.length > 0 ? `
+                <div class="detail-section" style="flex:0 0 auto;">
+                    <div class="detail-title">📋 Reading Behaviors</div>
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px;">
+                        ${behaviors.map(b => `<span style="padding:4px 10px;background:rgba(122,184,232,0.15);border:1px solid rgba(122,184,232,0.3);border-radius:12px;color:var(--accent2);">${behaviorLabels[b] || b}</span>`).join('')}
+                    </div>
+                </div>` : ''}
+                ${comments ? `
+                <div class="detail-section" style="flex:1;">
+                    <div class="detail-title">📝 Observations</div>
+                    <p style="font-size:12.5px; color:var(--text-muted); white-space: pre-wrap;">${comments}</p>
+                </div>` : ''}
             </div>` : ''}
-            <div class="detail-section" style="grid-column: span 2;">
-                <div class="detail-title">Observations</div>
-                <p style="font-size:12.5px; color:var(--text-muted); white-space: pre-wrap;">${comments}</p>
-            </div>
-            <div class="detail-section" style="grid-column: span 3;">
+            <div class="detail-section" style="grid-column: 1 / -1;">
                 <div class="detail-title">Action Plan</div>
                 <ul class="detail-reco-list">
                     ${actionPlan.length > 0
@@ -659,7 +670,7 @@ function buildDetailPanel(r) {
                 </ul>
             </div>
             ${explanation.length > 0 ? `
-            <div class="detail-section" style="grid-column: span 3;">
+            <div class="detail-section" style="grid-column: 1 / -1;">
                 <div class="detail-title">Explanation</div>
                 <ul class="detail-reco-list">
                     ${explanation.map(e => `<li>${e}</li>`).join('')}

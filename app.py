@@ -359,6 +359,7 @@ def assess():
 
         if save:
             user = request.current_user
+            print(f"DATA RECEIVED FOR SAVE: vocab_score={data.get('vocab_score')}, literal_score={data.get('literal_score')}, infer_score={data.get('infer_score')}, main_idea_score={data.get('main_idea_score')}")
             record = {
                 "student_id": data.get("student_name"),
                 "student_name": data.get("student_name"),
@@ -367,6 +368,10 @@ def assess():
                 "word_reading_pct": float(diagnosis["word_reading_pct"]),
                 "comprehension_pct": float(diagnosis["comprehension_pct"]),
                 "gst_score": int(data.get("gst_score", 0)),
+                "vocab_score": int(data.get("vocab_score", 0)),
+                "literal_score": int(data.get("literal_score", 0)),
+                "infer_score": int(data.get("infer_score", 0)),
+                "main_idea_score": int(data.get("main_idea_score", 0)),
                 "speed_wpm": int(data.get("speed_wpm", 0)),
                 "reading_level": diagnosis["reading_level"],
                 "action_plan": list(diagnosis.get("all_recommendations", [])),
@@ -520,6 +525,7 @@ def get_results():
                 "miscue_reversals": safe_int(row.get("miscue_reversals")),
                 "reading_behaviors": row.get("reading_behaviors", []),
             }
+            print(f"DEBUG RESULT RECORD: vocab={record.get('vocab_score')}, literal={record.get('literal_score')}, infer={record.get('infer_score')}, main_idea={record.get('main_idea_score')}")
 
             if is_admin:
                 record["logged_by"] = str(row.get("logged_by_username", "—") or "—")
